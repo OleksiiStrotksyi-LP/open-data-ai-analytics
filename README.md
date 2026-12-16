@@ -78,6 +78,80 @@ python src/visualization.py
 python src/web.py
 ```
 
+## Запуск у Docker
+
+Потрібен [Docker Desktop](https://www.docker.com/products/docker-desktop/) (у Windows — з бекендом WSL 2).
+Усі сервіси збираються та запускаються однією командою з кореня репозиторію:
+
+```powershell
+docker compose up --build
+```
+
+Сервіси обробки даних виконуються по черзі й завершуються з кодом 0, після чого веб-інтерфейс доступний
+за адресою http://localhost:8080. Налаштування можна змінити у файлі `.env`, скопіювавши його з прикладу
+(`Copy-Item .env.example .env`); без `.env` використовуються значення за замовчуванням.
+
+### Сервіси
+
+| Сервіс | Dockerfile / образ | Що робить | Запускається після |
+| --- | --- | --- | --- |
+| `db` | `postgres:17-alpine` | база даних PostgreSQL | — |
+| `data_load` | `docker/data_load/Dockerfile` | завантажує CSV, створює таблиці, записує `raw_institutions` | `db` пройшла healthcheck |
+| `data_quality_analysis` | `docker/data_quality_analysis/Dockerfile` | перевіряє якість даних, записує `clean_institutions` | `data_load` завершився успішно |
+| `data_research` | `docker/data_research/Dockerfile` | перевіряє гіпотези, звіт виводить у лог контейнера | `data_quality_analysis` завершився успішно |
+| `visualization` | `docker/visualization/Dockerfile` | зберігає графіки PNG у том `figures` | `data_quality_analysis` завершився успішно |
+| `web` | `docker/web/Dockerfile` | Flask-застосунок під gunicorn: сторінка, API та графіки | `db` готова, `visualization` завершився успішно |
+
+Кожен образ побудовано на `python:3.13-slim` і містить лише код свого модуля та потрібні йому бібліотеки
+(`docker/<сервіс>/requirements.txt`). Процеси в контейнерах працюють від звичайного користувача `app`, а не від root.
+
+### Порти, мережа і томи
+
+| Що | Значення |
+| --- | --- |
+| Порт веб-інтерфейсу | `8080` на хості → `8080` у контейнері `web` (змінна `WEB_PORT`) |
+| Порт бази даних | `5432` лише всередині мережі `backend`, на хост не відкривається |
+| Мережа `backend` | спільна для всіх сервісів, база доступна за іменем `db` |
+| Том `pgdata` | файли PostgreSQL, дані зберігаються між запусками |
+| Том `figures` | графіки: `visualization` записує, `web` читає (тільки читання) |
+
+### Змінні середовища
+
+| Змінна | За замовчуванням | Призначення |
+| --- | --- | --- |
+| `POSTGRES_USER` | `analytics` | користувач бази даних |
+| `POSTGRES_PASSWORD` | `analytics` | пароль користувача бази даних |
+| `POSTGRES_DB` | `shelters` | назва бази даних |
+| `WEB_PORT` | `8080` | порт веб-інтерфейсу на хості |
+| `DATA_LOAD_FALLBACK` | `1` | якщо портал недоступний, `data_load` бере резервну копію `data/fallback/dataset.csv` |
+
+З цих змінних `compose.yaml` складає `DATABASE_URL`, яку отримують усі сервіси з кодом.
+
+### Корисні команди
+
+Стан контейнерів, звіт дослідження та повторний запуск одного сервісу без залежностей:
+
+```powershell
+docker compose ps -a
+docker compose logs data_research
+docker compose run --rm --no-deps data_research
+```
+
+Перевірка бази даних через `psql` у контейнері `db`:
+
+```powershell
+docker compose exec db psql -U analytics -d shelters -c "\dt"
+docker compose exec db psql -U analytics -d shelters -c "\dT+"
+docker compose exec db psql -U analytics -d shelters -c "SELECT count(*) FROM clean_institutions"
+```
+
+Зупинка сервісів; з ключем `-v` також видаляються томи з базою даних і графіками:
+
+```powershell
+docker compose down
+docker compose down -v
+```
+
 ## База даних
 
 Модулі обмінюються даними через базу даних. Таблиць дві:
@@ -87,22 +161,32 @@ python src/web.py
 | `raw_institutions` | `data_load` | `data_quality_analysis`, `web` |
 | `clean_institutions` | `data_quality_analysis` | `data_research`, `visualization`, `web` |
 
-Адреса бази задається змінною середовища `DATABASE_URL`. Якщо змінна не задана, використовується локальний
-файл SQLite `data/project.db`: так модулі працюють без окремого сервера бази, зокрема в CI.
+Схему описано в `src/database.py` за допомогою SQLAlchemy, а `data_load` під час кожного запуску створює таблиці заново.
+`raw_institutions` зберігає рядки CSV без змін (усі поля текстові). `clean_institutions` містить очищені дані:
+категорії мають тип ENUM, швидкість — `double precision`, а поле `raw_id` посилається на вихідний рядок
+у `raw_institutions`.
+
+Адреса бази задається змінною середовища `DATABASE_URL`. У Docker це PostgreSQL із сервісу `db`. Якщо змінна
+не задана, використовується локальний файл SQLite `data/project.db` (ENUM там зберігаються як текст): так модулі
+працюють без окремого сервера бази, зокрема в CI.
 
 ## Структура проєкту
 
 ```
-data/             дані (raw/, processed/ і project.db не зберігаються в Git)
+data/             дані: fallback/dataset.csv — приклад CSV (raw/, processed/ і project.db не зберігаються в Git)
+docker/           Dockerfile і requirements.txt для кожного сервісу
 notebooks/        Jupyter-ноутбуки для експериментів
-src/              код модулів (database.py — спільна робота з базою даних)
+src/              код модулів (database.py — схема та робота з базою даних)
 web/              сторінка веб-інтерфейсу (HTML + JavaScript)
 reports/figures/  графіки
+compose.yaml      опис усіх сервісів для Docker Compose
+.env.example      приклад змінних середовища для compose.yaml
+.dockerignore     файли, які не потрапляють в образи
 ```
 
 ## Модулі
 
-- `data_load` — завантажує набір даних у `data/raw/` і таблицю `raw_institutions`.
+- `data_load` — завантажує набір даних у `data/raw/`, створює таблиці та записує дані в `raw_institutions`.
 - `data_quality_analysis` — читає `raw_institutions`, перевіряє якість даних, уніфікує категорії та зберігає очищений набір у `data/processed/` і таблицю `clean_institutions`.
 - `data_research` — читає `clean_institutions`, перевіряє три гіпотези та будує модель логістичної регресії, що прогнозує наявність інтернету в укритті.
 - `visualization` — читає `clean_institutions`, будує графіки для кожної гіпотези та зберігає їх у `reports/figures/`.

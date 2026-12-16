@@ -1,5 +1,6 @@
 import os
 
+import pandas as pd
 from flask import Flask, Response, jsonify, send_from_directory
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -14,8 +15,10 @@ app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
 def table_response(table: str):
     try:
         df = read_table(table)
-    except (SQLAlchemyError, ValueError):
-        message = f"Таблиця {table} недоступна. Спочатку запустіть модулі обробки даних."
+    except SQLAlchemyError:
+        df = pd.DataFrame()
+    if df.empty:
+        message = f"Таблиця {table} порожня або недоступна. Спочатку запустіть модулі обробки даних."
         return jsonify(error=message), 503
     return Response(df.to_json(orient="records", force_ascii=False), mimetype="application/json")
 

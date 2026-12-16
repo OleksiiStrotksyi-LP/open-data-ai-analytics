@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0]
+
+### Added
+- Dockerfile and pinned `requirements.txt` for each service in `docker/` (`data_load`, `data_quality_analysis`, `data_research`, `visualization`, `web`); images are based on `python:3.13-slim` and run as a non-root user.
+- `compose.yaml`: PostgreSQL 17 with a healthcheck, the four data modules started in order via `depends_on` conditions, the web service under gunicorn on port 8080, the `backend` network and the `pgdata` and `figures` volumes.
+- `.env.example` with database credentials, web port and the fallback switch; `.dockerignore`.
+- README: Docker run instructions, services, ports, network, volumes and environment variables.
+- `REPORT.md`: Lab 3 section.
+
+### Changed
+- Database schema defined in `src/database.py`: primary keys, the `raw_id` foreign key from `clean_institutions` to `raw_institutions`, ENUM types for categorical columns, NOT NULL constraints and indexes.
+- `data_load` recreates the tables on each run, so the schema always matches the code.
+- Web interface restyled with Tailwind; the API returns `503` with an explanation while a table is empty or missing.
+- `data/README.md`: correct data source link; the fallback dataset is described as the sample CSV.
+
+## [0.2.5]
+
+### Added
+- Database layer (`src/database.py`): modules exchange data through the `raw_institutions` and `clean_institutions` tables; SQLite by default, another database via `DATABASE_URL`.
+- Web interface: Flask API (`src/web.py`) for both tables and the charts, and a single-page application (`web/`) that shows the data, the data quality summary, the hypothesis checks and the charts.
+
+### Changed
+- `data_quality_analysis`, `data_research` and `visualization` read their input from the database instead of CSV files.
+
 ## [0.2.0]
 
 ### Added

@@ -8,7 +8,7 @@ import pandas as pd
 import requests
 
 from config import DATA_URL, FALLBACK_DATA_PATH, RAW_DATA_PATH, RAW_TABLE
-from database import write_table
+from database import recreate_tables, write_table
 
 ENCODINGS = ("utf-8-sig", "cp1251")
 DELIMITERS = ";,\t|"
@@ -74,6 +74,7 @@ def main() -> None:
     RAW_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(RAW_DATA_PATH, index=False)
     print(f"\nЗбережено: {RAW_DATA_PATH}")
+    recreate_tables()
     write_table(df, RAW_TABLE)
 
     print(f"Рядків: {len(df)}, колонок: {df.shape[1]}\n")
