@@ -112,7 +112,7 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
     print(f"Пропуски в кодах лишаються без змін: {df[CODE_COLUMNS].isna().sum().to_dict()}")
 
-    return df.reset_index(drop=True)
+    return df
 
 
 def main() -> None:
@@ -129,7 +129,7 @@ def main() -> None:
     PROCESSED_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     clean_df.to_csv(PROCESSED_DATA_PATH, index=False)
     print(f"\nОчищені дані збережено: {PROCESSED_DATA_PATH}")
-    write_table(clean_df, CLEAN_TABLE)
+    write_table(clean_df.rename_axis("raw_id").reset_index(), CLEAN_TABLE)
 
 
 if __name__ == "__main__":
