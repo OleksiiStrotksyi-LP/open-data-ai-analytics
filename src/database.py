@@ -42,15 +42,15 @@ Table(
     Column("Community", Text, nullable=False, index=True),
     Column("School", Text, nullable=False),
     Column("TypeOfInstitution", Text, nullable=False),
-    Column("Ownership", OwnershipType),
+    Column("Ownership", OwnershipType, nullable=False),
     Column("EDRPOU", String(16)),
     Column("EDEBO", String(16)),
     Column("ISUO", String(16)),
-    Column("AvailabilityOfShelter", ShelterType),
-    Column("InternetInShelter", Availability),
+    Column("AvailabilityOfShelter", ShelterType, nullable=False),
+    Column("InternetInShelter", Availability, nullable=False),
     Column("SpeedOfTrafficInTheShelter", Double),
-    Column("Wi-FiInShelter", Availability),
-    Column("InstitutionKind", InstitutionKind, index=True),
+    Column("Wi-FiInShelter", Availability, nullable=False),
+    Column("InstitutionKind", InstitutionKind, nullable=False, index=True),
 )
 
 
