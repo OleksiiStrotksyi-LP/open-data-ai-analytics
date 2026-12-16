@@ -1,23 +1,18 @@
-"""Модуль visualization: графіки для перевірки гіпотез.
-
-Читає очищені дані з data/processed/ (результат data_quality_analysis.py)
-і зберігає графіки у reports/figures/.
-"""
 import matplotlib
 
-matplotlib.use("Agg")  # лише зберігаємо файли, вікна не відкриваємо
+matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import MaxNLocator
 
-from config import FIGURES_DIR, PROCESSED_DATA_PATH
+from config import CLEAN_TABLE, FIGURES_DIR
+from database import read_table
 
 SPEED = "SpeedOfTrafficInTheShelter"
 LVIV = "Львівська"
 MIN_INSTITUTIONS = 10
 
-# Кольори: один колір для однієї серії, фіксований порядок для категорій
 SERIES = "#257de0"
 CATEGORICAL = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 NEUTRAL = "#b5b5b5"
@@ -46,10 +41,8 @@ plt.rcParams.update({
 })
 
 
-def load_processed() -> pd.DataFrame:
-    df = pd.read_csv(PROCESSED_DATA_PATH)
-    print(f"Завантажено очищені дані. Закладів: {len(df)}")
-    return df
+def load_clean() -> pd.DataFrame:
+    return read_table(CLEAN_TABLE)
 
 
 def save(fig: plt.Figure, name: str) -> None:
@@ -64,7 +57,6 @@ def internet_share(df: pd.DataFrame) -> pd.Series:
 
 
 def plot_internet_by_kind(df: pd.DataFrame) -> None:
-    """H1: частка закладів з інтернетом в укритті за типом закладу."""
     share = internet_share(df).groupby(df["InstitutionKind"]).mean().mul(100).reindex(KIND_ORDER)
 
     fig, ax = plt.subplots(figsize=(8, 3.2))
@@ -80,7 +72,6 @@ def plot_internet_by_kind(df: pd.DataFrame) -> None:
 
 
 def plot_shelter_type_by_kind(df: pd.DataFrame) -> None:
-    """H1: тип укриття (власне / орендоване) за типом закладу."""
     table = (
         pd.crosstab(df["InstitutionKind"], df["AvailabilityOfShelter"], normalize="index")
         .mul(100)
@@ -108,7 +99,6 @@ def plot_shelter_type_by_kind(df: pd.DataFrame) -> None:
 
 
 def plot_community_distribution(df: pd.DataFrame) -> None:
-    """H2: розподіл громад за часткою укриттів з інтернетом."""
     by_community = (
         df.assign(internet=internet_share(df))
         .groupby("Community")
@@ -139,7 +129,6 @@ def plot_community_distribution(df: pd.DataFrame) -> None:
 
 
 def plot_speed(df: pd.DataFrame) -> None:
-    """H3: середня швидкість інтернету за формою власності та Wi-Fi."""
     speed = df.dropna(subset=[SPEED])
     by_ownership = speed.groupby("Ownership")[SPEED].agg(["mean", "count"])
     by_ownership = by_ownership.reindex(["Приватна", "Комунальна", "Державна"])
@@ -169,7 +158,7 @@ def plot_speed(df: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    df = load_processed()
+    df = load_clean()
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     plot_internet_by_kind(df)
     plot_shelter_type_by_kind(df)
