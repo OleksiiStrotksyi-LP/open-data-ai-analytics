@@ -1,0 +1,100 @@
+name: open-data-ai-analytics
+
+x-database: &database
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-analytics}:${POSTGRES_PASSWORD:-analytics}@db:5432/${POSTGRES_DB:-shelters}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-analytics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-analytics}
+      POSTGRES_DB: ${POSTGRES_DB:-shelters}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  data_load:
+    build:
+      context: .
+      dockerfile: docker/data_load/Dockerfile
+    environment:
+      <<: *database
+      DATA_LOAD_FALLBACK: ${DATA_LOAD_FALLBACK:-1}
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+
+  data_quality_analysis:
+    build:
+      context: .
+      dockerfile: docker/data_quality_analysis/Dockerfile
+    environment: *database
+    networks:
+      - backend
+    depends_on:
+      data_load:
+        condition: service_completed_successfully
+
+  data_research:
+    build:
+      context: .
+      dockerfile: docker/data_research/Dockerfile
+    environment: *database
+    networks:
+      - backend
+    depends_on:
+      data_quality_analysis:
+        condition: service_completed_successfully
+
+  visualization:
+    build:
+      context: .
+      dockerfile: docker/visualization/Dockerfile
+    environment: *database
+    volumes:
+      - figures:/app/reports/figures
+    networks:
+      - backend
+    depends_on:
+      data_quality_analysis:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    environment: *database
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    volumes:
+      - figures:/app/reports/figures:ro
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      visualization:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  backend:
+
+volumes:
+  pgdata:
+  figures:
