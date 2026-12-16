@@ -72,14 +72,20 @@ python src/data_research.py
 python src/visualization.py
 ```
 
+Після цього можна запустити веб-інтерфейс і відкрити в браузері http://localhost:8080:
+
+```powershell
+python src/web.py
+```
+
 ## База даних
 
 Модулі обмінюються даними через базу даних. Таблиць дві:
 
 | Таблиця | Хто записує | Хто читає |
 | --- | --- | --- |
-| `raw_institutions` | `data_load` | `data_quality_analysis` |
-| `clean_institutions` | `data_quality_analysis` | `data_research`, `visualization` |
+| `raw_institutions` | `data_load` | `data_quality_analysis`, `web` |
+| `clean_institutions` | `data_quality_analysis` | `data_research`, `visualization`, `web` |
 
 Адреса бази задається змінною середовища `DATABASE_URL`. Якщо змінна не задана, використовується локальний
 файл SQLite `data/project.db`: так модулі працюють без окремого сервера бази, зокрема в CI.
@@ -90,6 +96,7 @@ python src/visualization.py
 data/             дані (raw/, processed/ і project.db не зберігаються в Git)
 notebooks/        Jupyter-ноутбуки для експериментів
 src/              код модулів (database.py — спільна робота з базою даних)
+web/              сторінка веб-інтерфейсу (HTML + JavaScript)
 reports/figures/  графіки
 ```
 
@@ -99,3 +106,4 @@ reports/figures/  графіки
 - `data_quality_analysis` — читає `raw_institutions`, перевіряє якість даних, уніфікує категорії та зберігає очищений набір у `data/processed/` і таблицю `clean_institutions`.
 - `data_research` — читає `clean_institutions`, перевіряє три гіпотези та будує модель логістичної регресії, що прогнозує наявність інтернету в укритті.
 - `visualization` — читає `clean_institutions`, будує графіки для кожної гіпотези та зберігає їх у `reports/figures/`.
+- `web` — Flask-сервер, що віддає сторінку з `web/`, дані з таблиць `raw_institutions` і `clean_institutions` та графіки. Сторінка (SPA на HTML, JavaScript і Tailwind) сама рахує підсумки якості даних і перевірки гіпотез.
