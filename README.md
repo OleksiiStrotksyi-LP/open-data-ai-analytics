@@ -72,18 +72,30 @@ python src/data_research.py
 python src/visualization.py
 ```
 
+## База даних
+
+Модулі обмінюються даними через базу даних. Таблиць дві:
+
+| Таблиця | Хто записує | Хто читає |
+| --- | --- | --- |
+| `raw_institutions` | `data_load` | `data_quality_analysis` |
+| `clean_institutions` | `data_quality_analysis` | `data_research`, `visualization` |
+
+Адреса бази задається змінною середовища `DATABASE_URL`. Якщо змінна не задана, використовується локальний
+файл SQLite `data/project.db`: так модулі працюють без окремого сервера бази, зокрема в CI.
+
 ## Структура проєкту
 
 ```
-data/             дані (raw/ і processed/ не зберігаються в Git)
+data/             дані (raw/, processed/ і project.db не зберігаються в Git)
 notebooks/        Jupyter-ноутбуки для експериментів
-src/              код модулів
+src/              код модулів (database.py — спільна робота з базою даних)
 reports/figures/  графіки
 ```
 
 ## Модулі
 
-- `data_load` — завантажує набір даних у `data/raw/`.
-- `data_quality_analysis` — перевіряє якість даних, уніфікує категорії та зберігає очищений набір у `data/processed/`.
-- `data_research` — перевіряє три гіпотези та будує модель логістичної регресії, що прогнозує наявність інтернету в укритті.
-- `visualization` — будує графіки для кожної гіпотези та зберігає їх у `reports/figures/`.
+- `data_load` — завантажує набір даних у `data/raw/` і таблицю `raw_institutions`.
+- `data_quality_analysis` — читає `raw_institutions`, перевіряє якість даних, уніфікує категорії та зберігає очищений набір у `data/processed/` і таблицю `clean_institutions`.
+- `data_research` — читає `clean_institutions`, перевіряє три гіпотези та будує модель логістичної регресії, що прогнозує наявність інтернету в укритті.
+- `visualization` — читає `clean_institutions`, будує графіки для кожної гіпотези та зберігає їх у `reports/figures/`.

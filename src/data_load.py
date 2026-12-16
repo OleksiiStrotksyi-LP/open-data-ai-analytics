@@ -1,4 +1,3 @@
-"""Модуль data_load: завантажує набір даних з data.gov.ua у data/raw/."""
 import csv
 import io
 import os
@@ -8,7 +7,8 @@ import zipfile
 import pandas as pd
 import requests
 
-from config import DATA_URL, FALLBACK_DATA_PATH, RAW_DATA_PATH
+from config import DATA_URL, FALLBACK_DATA_PATH, RAW_DATA_PATH, RAW_TABLE
+from database import write_table
 
 ENCODINGS = ("utf-8-sig", "cp1251")
 DELIMITERS = ";,\t|"
@@ -16,7 +16,6 @@ FALLBACK_ENV = "DATA_LOAD_FALLBACK"
 
 
 def download(url: str) -> bytes:
-    """Завантажує файл за посиланням; якщо це ZIP, повертає перший CSV з архіву."""
     print(f"Завантаження даних з {url} ...")
     response = requests.get(url, timeout=120)
     response.raise_for_status()
@@ -35,20 +34,17 @@ def download(url: str) -> bytes:
 
 
 def download_or_fallback(url: str) -> bytes:
-    """Завантажує дані; якщо портал недоступний і дозволено fallback, бере резервну копію."""
     try:
         return download(url)
     except requests.RequestException as error:
         if os.environ.get(FALLBACK_ENV) != "1" or not FALLBACK_DATA_PATH.exists():
             raise
-        # Формат ::warning:: GitHub Actions показує як попередження в підсумку запуску
         print(f"::warning::Портал недоступний ({error}). Використано резервну копію даних.")
         print(f"Читання резервної копії: {FALLBACK_DATA_PATH}")
         return FALLBACK_DATA_PATH.read_bytes()
 
 
 def decode(content: bytes) -> str:
-    """Визначає кодування: data.gov.ua публікує файли в UTF-8 або cp1251."""
     for encoding in ENCODINGS:
         try:
             text = content.decode(encoding)
@@ -60,14 +56,13 @@ def decode(content: bytes) -> str:
 
 
 def parse_csv(text: str) -> pd.DataFrame:
-    """Визначає роздільник і читає CSV у DataFrame."""
     sample = text[:10_000]
     try:
         sep = csv.Sniffer().sniff(sample, delimiters=DELIMITERS).delimiter
     except csv.Error:
         sep = ";" if sample.count(";") > sample.count(",") else ","
     print(f"Роздільник: {sep!r}")
-    return pd.read_csv(io.StringIO(text), sep=sep, low_memory=False)
+    return pd.read_csv(io.StringIO(text), sep=sep, dtype=str)
 
 
 def main() -> None:
@@ -76,14 +71,12 @@ def main() -> None:
 
     df = parse_csv(decode(download_or_fallback(DATA_URL)))
 
-    # Зберігаємо без змін у даних, лише в єдиному форматі (UTF-8, кома)
     RAW_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(RAW_DATA_PATH, index=False)
-
     print(f"\nЗбережено: {RAW_DATA_PATH}")
+    write_table(df, RAW_TABLE)
+
     print(f"Рядків: {len(df)}, колонок: {df.shape[1]}\n")
-    print(df.dtypes.to_string())
-    print()
     print(df.head().to_string())
 
 

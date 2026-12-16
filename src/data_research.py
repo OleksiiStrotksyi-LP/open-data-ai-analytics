@@ -1,24 +1,20 @@
-"""Модуль data_research: перевірка гіпотез і проста модель.
-
-Читає очищені дані з data/processed/ (результат data_quality_analysis.py),
-перевіряє три гіпотези з README та будує модель логістичної регресії.
-"""
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 
-from config import PROCESSED_DATA_PATH
+from config import CLEAN_TABLE
+from database import read_table
 
 SPEED = "SpeedOfTrafficInTheShelter"
 LVIV = "Львівська"
-MIN_INSTITUTIONS = 10  # громади з меншою кількістю закладів не порівнюємо
+MIN_INSTITUTIONS = 10
 RANDOM_STATE = 42
 
 
-def load_processed() -> pd.DataFrame:
-    df = pd.read_csv(PROCESSED_DATA_PATH)
-    print(f"Завантажено очищені дані. Закладів: {len(df)}, громад: {df['Community'].nunique()}")
+def load_clean() -> pd.DataFrame:
+    df = read_table(CLEAN_TABLE)
+    print(f"Закладів: {len(df)}, громад: {df['Community'].nunique()}")
     return df
 
 
@@ -31,7 +27,6 @@ def verdict(confirmed: bool) -> str:
 
 
 def hypothesis_1(df: pd.DataFrame) -> None:
-    """Тип закладу та інтернет в укритті."""
     print("\n" + "=" * 70)
     print("[H1] Тип закладу та інтернет в укритті")
 
@@ -49,7 +44,6 @@ def hypothesis_1(df: pd.DataFrame) -> None:
 
 
 def hypothesis_2(df: pd.DataFrame) -> None:
-    """Нерівність між громадами."""
     print("\n" + "=" * 70)
     print("[H2] Частка укриттів з інтернетом у громадах")
 
@@ -80,7 +74,6 @@ def hypothesis_2(df: pd.DataFrame) -> None:
 
 
 def hypothesis_3(df: pd.DataFrame) -> None:
-    """Швидкість інтернету, форма власності та Wi-Fi."""
     print("\n" + "=" * 70)
     print("[H3] Швидкість інтернету в укритті, Мбіт/с")
 
@@ -105,12 +98,6 @@ def hypothesis_3(df: pd.DataFrame) -> None:
 
 
 def build_model(df: pd.DataFrame) -> None:
-    """Логістична регресія: чи буде в укритті інтернет.
-
-    Ознаки: тип закладу, форма власності, тип укриття та розмір громади
-    (кількість закладів у ній). Wi-Fi і швидкість не беремо: вони напряму
-    випливають з наявності інтернету, і модель просто «підгляне» відповідь.
-    """
     print("\n" + "=" * 70)
     print("[Модель] Логістична регресія: прогноз наявності інтернету в укритті")
 
@@ -145,7 +132,7 @@ def build_model(df: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    df = load_processed()
+    df = load_clean()
     hypothesis_1(df)
     hypothesis_2(df)
     hypothesis_3(df)

@@ -1,11 +1,8 @@
-"""Модуль data_quality_analysis: перевірка якості та очищення даних.
-
-Читає сирі дані з data/raw/, друкує звіт про проблеми якості,
-виправляє їх і зберігає очищений набір у data/processed/.
-"""
+import numpy as np
 import pandas as pd
 
-from config import PROCESSED_DATA_PATH, RAW_DATA_PATH
+from config import CLEAN_TABLE, PROCESSED_DATA_PATH, RAW_TABLE
+from database import read_table, write_table
 
 SPEED = "SpeedOfTrafficInTheShelter"
 TEXT_COLUMNS = [
@@ -23,19 +20,16 @@ SHELTER_MAP = {
     "відсутнє": "відсутнє",
     "немає": "відсутнє",
 }
-# Позначки в TypeOfInstitution для закладів, які фактично не працюють
 INACTIVE_MARKERS = ("ліквідовано", "реорганізовано", "не розпочато")
 MISSING = "не вказано"
 
 
 def load_raw() -> pd.DataFrame:
-    df = pd.read_csv(RAW_DATA_PATH, dtype=str)
-    print(f"Завантажено {RAW_DATA_PATH.name}: {len(df)} рядків, {df.shape[1]} колонок")
-    return df
+    df = read_table(RAW_TABLE).astype(object)
+    return df.where(df.notna(), np.nan)
 
 
 def quality_report(df: pd.DataFrame) -> None:
-    """Друкує звіт про проблеми якості в сирих даних."""
     print("\n=== 1. Пропущені значення ===")
     missing = df.isna().sum()
     print(missing[missing > 0].to_string())
@@ -61,12 +55,10 @@ def quality_report(df: pd.DataFrame) -> None:
 
 
 def normalize_text(series: pd.Series) -> pd.Series:
-    """Прибирає зайві пробіли на краях і подвійні пробіли всередині."""
     return series.str.strip().str.replace(r"\s+", " ", regex=True)
 
 
 def classify_institution(type_of_institution: str) -> str:
-    """Зводить 13 варіантів TypeOfInstitution до трьох типів закладів."""
     value = type_of_institution.lower()
     if "позашкільн" in value:
         return "позашкільний заклад"
@@ -78,7 +70,6 @@ def classify_institution(type_of_institution: str) -> str:
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Виправляє знайдені проблеми та друкує, що саме змінено."""
     print("\n=== Очищення даних ===")
     df = df.copy()
 
@@ -93,7 +84,6 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     print(f"Видалено ліквідованих / реорганізованих закладів: {inactive.sum()}")
     df = df[~inactive].copy()
 
-    # «приватна» / «Приватна», «комунальна» / «Комунальна» -> одне написання
     df["Ownership"] = df["Ownership"].str.capitalize()
 
     df["InstitutionKind"] = df["TypeOfInstitution"].map(classify_institution)
@@ -120,7 +110,6 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     print(f"Суперечність «інтернету немає, але швидкість > 0»: {conflicts.sum()} "
           f"(лишаємо як є, бо невідомо, яке з двох полів хибне)")
 
-    # Коди ЄДРПОУ / ЄДЕБО / ІСУО — ідентифікатори: пропуски не вигадуємо, лишаємо NaN
     print(f"Пропуски в кодах лишаються без змін: {df[CODE_COLUMNS].isna().sum().to_dict()}")
 
     return df.reset_index(drop=True)
@@ -140,6 +129,7 @@ def main() -> None:
     PROCESSED_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     clean_df.to_csv(PROCESSED_DATA_PATH, index=False)
     print(f"\nОчищені дані збережено: {PROCESSED_DATA_PATH}")
+    write_table(clean_df, CLEAN_TABLE)
 
 
 if __name__ == "__main__":
