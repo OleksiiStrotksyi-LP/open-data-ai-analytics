@@ -152,6 +152,103 @@ docker compose down
 docker compose down -v
 ```
 
+## Розгортання в Google Cloud
+
+Каталог `infra/terraform/` описує інфраструктуру, на якій проєкт працює в хмарі: мережу, правила firewall,
+публічну IP-адресу та віртуальну машину. Під час першого запуску машина сама встановлює Docker, завантажує
+цей репозиторій і виконує `docker compose up -d`. Усі команди виконуються в браузері, у Google Cloud Shell.
+
+### 1. Відкрити Cloud Shell
+
+1. Відкрити [Google Cloud Console](https://console.cloud.google.com/) і вибрати проєкт із підключеним білінгом.
+2. Натиснути іконку термінала **Activate Cloud Shell** угорі праворуч.
+3. Увімкнути потрібні сервіси Google Cloud:
+
+```bash
+gcloud services enable compute.googleapis.com iap.googleapis.com
+```
+
+4. Якщо команда `terraform version` пропонує встановити Terraform, поставити його в домашню папку:
+
+```bash
+mkdir -p ~/bin && cd ~/bin
+wget https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip
+unzip -o terraform_1.17.3_linux_amd64.zip terraform
+rm terraform_1.17.3_linux_amd64.zip
+echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+### 2. Створити інфраструктуру
+
+```bash
+cd ~
+git clone https://github.com/OleksiiStrotksyi-LP/open-data-ai-analytics
+cd open-data-ai-analytics/infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+```
+
+У `terraform.tfvars` замість `your-project-id` вказати ID свого проєкту Google Cloud, після чого виконати:
+
+```bash
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan
+terraform apply
+```
+
+`terraform apply` просить підтвердження: треба ввести `yes`. Наприкінці він показує публічну адресу
+(`public_ip`), адресу сайту (`web_url`) і команду для підключення до машини (`ssh_command`).
+
+### 3. Перевірити результат
+
+Після `apply` машина ще кілька хвилин встановлює Docker і збирає образи. Дочекатися завершення можна на самій
+машині, підключившись командою з `ssh_command`:
+
+```bash
+cloud-init status --wait
+sudo docker compose --project-directory /opt/open-data-ai-analytics ps -a
+```
+
+Очікуваний результат: `status: done`, сервіси `db` і `web` працюють, чотири модулі обробки завершилися з кодом 0.
+Далі в Cloud Shell перевірити відповідь сайту (має бути `200`) і відкрити адресу з `web_url` у браузері:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" $(terraform output -raw web_url)
+```
+
+### 4. Видалити інфраструктуру
+
+```bash
+terraform destroy
+```
+
+Віртуальна машина автоматично зупиняється через 3 години (змінна `max_run_hours`), але публічна адреса
+тарифікується й тоді, тому після роботи ресурси треба видаляти. Файл `terraform.tfstate` до цього моменту видаляти
+не можна: без нього Terraform не знатиме, що саме він створив.
+
+### Файли і змінні
+
+| Файл | Вміст |
+| --- | --- |
+| `main.tf` | провайдер Google, мережа, підмережа, firewall, публічна адреса, віртуальна машина |
+| `variables.tf` | вхідні змінні з типами, значеннями за замовчуванням і перевірками |
+| `outputs.tf` | значення, які Terraform показує після створення ресурсів |
+| `cloud-init.yaml` | шаблон налаштування машини під час першого запуску |
+| `terraform.tfvars.example` | приклад файлу зі значеннями змінних |
+| `.terraform.lock.hcl` | зафіксована версія провайдера та її контрольні суми |
+
+Обов'язкова лише змінна `project_id`. Найчастіше змінюють такі:
+
+| Змінна | За замовчуванням | Призначення |
+| --- | --- | --- |
+| `region`, `zone` | `us-central1`, `us-central1-a` | де створюються ресурси |
+| `machine_type` | `e2-medium` | тип машини (2 vCPU, 4 ГБ пам'яті) |
+| `web_port` | `8080` | порт веб-інтерфейсу |
+| `max_run_hours` | `3` | через скільки годин машина зупиниться автоматично |
+| `app_ref` | `main` | гілка або тег репозиторію, який розгортається |
+
 ## База даних
 
 Модулі обмінюються даними через базу даних. Таблиць дві:
@@ -175,6 +272,7 @@ docker compose down -v
 ```
 data/             дані: fallback/dataset.csv — приклад CSV (raw/, processed/ і project.db не зберігаються в Git)
 docker/           Dockerfile і requirements.txt для кожного сервісу
+infra/terraform/  інфраструктура в Google Cloud (Terraform) і cloud-init.yaml
 notebooks/        Jupyter-ноутбуки для експериментів
 src/              код модулів (database.py — схема та робота з базою даних)
 web/              сторінка веб-інтерфейсу (HTML + JavaScript)

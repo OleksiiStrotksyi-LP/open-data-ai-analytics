@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.4.0]
+
+### Added
+- Terraform configuration for Google Cloud in `infra/terraform/`: VPC network, subnet, static public IP, firewall rules for the web interface and SSH, and an Ubuntu 24.04 virtual machine.
+- `cloud-init.yaml`: installs Docker and the Compose plugin on first boot, clones the repository and runs `docker compose up -d`.
+- Input variables with validation, outputs with the public IP, web address and SSH command, `terraform.tfvars.example` and the provider lock file.
+- README: deployment to Google Cloud from Cloud Shell, verification and cleanup.
+- `REPORT.md`: Lab 4 section.
+
+### Changed
+- `.gitignore` excludes Terraform state, variable files and the working directory; `.dockerignore` excludes `infra/`.
+
 ## [0.3.0]
 
 ### Added
