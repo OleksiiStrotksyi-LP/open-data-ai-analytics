@@ -1,0 +1,15 @@
+#cloud-config
+package_update: true
+
+packages:
+  - docker.io
+  - docker-buildx
+  - docker-compose-v2
+  - git
+
+runcmd:
+  - export HOME=/root
+  - systemctl enable --now docker
+  - git clone --depth 1 --branch ${app_ref} ${app_repository} ${app_dir}
+  - echo "WEB_PORT=${web_port}" > ${app_dir}/.env
+  - docker compose --project-directory ${app_dir} up -d

@@ -415,3 +415,127 @@ flowchart LR
   у правильному порядку завдяки healthcheck і умовам `depends_on`.
 - Налаштування винесено в `.env`, образи мінімізовано окремими залежностями для кожного сервісу,
   а контейнери працюють без прав root.
+
+## Лабораторна робота №4. Інфраструктура як код (Terraform)
+
+### 1. Мета
+
+Описати хмарну інфраструктуру кодом Terraform, створити її однією командою з Cloud Shell і розгорнути на ній
+Docker-проєкт з лабораторної №3 без ручного налаштування сервера.
+
+Завдання написане для Microsoft Azure. За погодженням з викладачем роботу виконано в Google Cloud Platform (GCP).
+
+### 2. Архітектура
+
+```mermaid
+flowchart LR
+    shell[Cloud Shell] -->|terraform apply| gcp
+    subgraph gcp[Проєкт GCP]
+        ip[Публічна IP-адреса] --> fw[Firewall: 8080, 22]
+        fw --> vm[VM Ubuntu]
+    end
+    vm -->|cloud-init| docker[Docker Compose]
+    docker --> app[db, 4 модулі обробки, web]
+    browser[Браузер] -->|"http://PUBLIC_IP:8080"| ip
+```
+
+### 3. Ресурси
+
+| Вимога (Azure) | Реалізація (GCP) | Призначення |
+| --- | --- | --- |
+| `azurerm_resource_group` | проєкт GCP `devops-labs` | спільний контейнер для всіх ресурсів |
+| `azurerm_virtual_network` | `google_compute_network` | ізольована мережа без автоматичних підмереж |
+| `azurerm_subnet` | `google_compute_subnetwork` | діапазон внутрішніх адрес `10.10.0.0/24` |
+| `azurerm_public_ip` | `google_compute_address` | статична публічна адреса |
+| `azurerm_network_security_group` | два `google_compute_firewall` | порт 8080 для всіх, порт 22 для SSH |
+| `azurerm_network_interface` | блок `network_interface` у VM | у GCP це частина машини, а не окремий ресурс |
+| `azurerm_linux_virtual_machine` | `google_compute_instance` | Ubuntu 24.04, `e2-medium`, диск 30 ГБ |
+| `custom_data` | метадані `user-data` | передають cloud-init у машину |
+
+Сьомий ресурс, `terraform_data.cloud_init`, існує лише в Terraform. Він зберігає хеш шаблону cloud-init, і якщо
+шаблон зміниться, VM буде створено заново, бо cloud-init виконує ці команди тільки під час першого запуску.
+
+Порядок створення Terraform визначає сам за посиланнями між ресурсами: підмережа посилається на мережу, а VM — на
+підмережу й адресу. Параметри винесено у `variables.tf`; для зони, розміру диска, порту, діапазону підмережі та часу
+роботи VM додано перевірки. `outputs.tf` повертає адресу сайту й команду для SSH.
+
+### 4. Хід роботи
+
+`terraform init` завантажив провайдер Google 8.12.0, `terraform validate` підтвердив коректність конфігурації:
+
+![terraform init і validate](reports/screenshots/tf_init_validate.png)
+
+`terraform plan` показав сім ресурсів, `terraform apply` їх створив і повернув публічну адресу:
+
+![Підсумок plan і результат apply](reports/screenshots/tf_plan_apply.png)
+
+Перевірки у `variables.tf` не дають помилково створити щось зайве: на запит диска 100 ГБ Terraform відповідає помилкою
+і плану не створює.
+
+![Перевірка значення змінної](reports/screenshots/tf_validation_error.png)
+
+Повторний `terraform plan` не знаходить розбіжностей між кодом і хмарою, а `terraform state list` показує все, чим
+керує Terraform:
+
+![Повторний plan і список ресурсів у стані](reports/screenshots/tf_no_changes.png)
+
+### 5. cloud-init
+
+Шаблон `cloud-init.yaml` під час першого запуску VM виконує такі дії:
+
+| Вимога | Рядок у `cloud-init.yaml` |
+| --- | --- |
+| оновити список пакетів | `package_update: true` |
+| встановити Docker | пакети `docker.io` і `docker-buildx` |
+| встановити Compose plugin | пакет `docker-compose-v2` |
+| запустити й увімкнути службу Docker | `systemctl enable --now docker` |
+| отримати файли проєкту | `git clone` у `/opt/open-data-ai-analytics` |
+| запустити застосунок | `docker compose ... up -d` |
+
+Усі дії завершилися успішно, на VM працюють усі шість сервісів проєкту:
+
+![Завершення cloud-init](reports/screenshots/vm_cloud_init.png)
+
+![Контейнери на VM](reports/screenshots/vm_containers.png)
+
+### 6. Перевірка
+
+VM створена і має публічну адресу:
+
+![VM у Google Cloud Console](reports/screenshots/gcp_vm_instance.png)
+
+Головна сторінка та API відповідають кодом 200:
+
+![Перевірка через curl](reports/screenshots/gcp_curl.png)
+
+Сайт відкривається в браузері за публічною адресою:
+
+![Веб-інтерфейс у хмарі](reports/screenshots/gcp_web.png)
+
+Після перевірки інфраструктуру видалено командою `terraform destroy`, списки машин і адрес порожні:
+
+![Видалення інфраструктури](reports/screenshots/tf_destroy.png)
+
+### 7. Відмінності від завдання
+
+- **GCP замість Azure.** Принцип роботи той самий, відрізняються провайдер і назви ресурсів.
+- **Порт 22 відкрито лише для Google IAP** (`35.235.240.0/20`), а не для всього інтернету. Підключення до VM
+  проходить через обліковий запис Google, тож сторонні не можуть підбирати ключі.
+- **Структуру репозиторію збережено.** `compose.yaml` лишився в корені, як у лабораторній №3.
+
+### 8. Труднощі та їх розв'язання
+
+- **Terraform не встановлений у Cloud Shell.** Його встановлено в домашню папку, яка зберігається між сеансами.
+- **Проєкт поза організацією створити не вдалося.** Навчальний обліковий запис належить організації `lpnu.ua`, тому
+  проєкт створено в ній.
+- **Портал відкритих даних відхиляє запити з хмари** (помилка 403), як і в лабораторній №2. `data_load` використав
+  резервну копію набору `data/fallback/dataset.csv`, і результати збіглися з локальними.
+- **Витрати.** Машина автоматично зупиняється через 3 години, а після перевірки всі ресурси видаляються.
+
+### 9. Висновки
+
+- Інфраструктуру повністю описано кодом: вона створюється командою `terraform apply` і видаляється командою
+  `terraform destroy`.
+- Terraform керує мережею, доступом, адресою та машиною, а cloud-init налаштовує машину без ручного входу на сервер.
+- Docker-проєкт з лабораторної №3 запустився в хмарі без змін у коді: працюють база даних, чотири модулі обробки та
+  веб-інтерфейс, доступний за публічною адресою.

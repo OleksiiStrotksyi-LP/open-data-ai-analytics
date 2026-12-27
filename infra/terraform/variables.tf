@@ -1,0 +1,95 @@
+variable "project_id" {
+  description = "ID of the Google Cloud project that holds all resources"
+  type        = string
+}
+
+variable "region" {
+  description = "Region for the subnet and the public IP address"
+  type        = string
+  default     = "us-central1"
+}
+
+variable "zone" {
+  description = "Zone for the virtual machine"
+  type        = string
+  default     = "us-central1-a"
+
+  validation {
+    condition     = startswith(var.zone, "${var.region}-")
+    error_message = "The zone must belong to the selected region."
+  }
+}
+
+variable "environment" {
+  description = "Value of the environment label on the virtual machine"
+  type        = string
+  default     = "lab"
+}
+
+variable "machine_type" {
+  description = "Machine type of the virtual machine"
+  type        = string
+  default     = "e2-medium"
+}
+
+variable "disk_size_gb" {
+  description = "Boot disk size in GB, up to 30 GB is covered by the Free Tier"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.disk_size_gb >= 20 && var.disk_size_gb <= 30
+    error_message = "The disk size must be between 20 and 30 GB."
+  }
+}
+
+variable "max_run_hours" {
+  description = "Number of hours after which the virtual machine stops automatically"
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.max_run_hours >= 1 && var.max_run_hours <= 12
+    error_message = "The run time limit must be between 1 and 12 hours."
+  }
+}
+
+variable "subnet_cidr" {
+  description = "Internal IP range of the subnet"
+  type        = string
+  default     = "10.10.0.0/24"
+
+  validation {
+    condition     = can(cidrhost(var.subnet_cidr, 0))
+    error_message = "The subnet range must be a valid CIDR block."
+  }
+}
+
+variable "ssh_source_ranges" {
+  description = "IP ranges allowed to connect over SSH, the default is Identity-Aware Proxy"
+  type        = list(string)
+  default     = ["35.235.240.0/20"]
+}
+
+variable "web_port" {
+  description = "Port of the web interface"
+  type        = number
+  default     = 8080
+
+  validation {
+    condition     = var.web_port >= 1 && var.web_port <= 65535
+    error_message = "The port must be between 1 and 65535."
+  }
+}
+
+variable "app_repository" {
+  description = "Git repository with the Docker project"
+  type        = string
+  default     = "https://github.com/OleksiiStrotksyi-LP/open-data-ai-analytics.git"
+}
+
+variable "app_ref" {
+  description = "Branch or tag of the repository to deploy"
+  type        = string
+  default     = "main"
+}

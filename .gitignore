@@ -23,3 +23,9 @@ Thumbs.db
 
 # CI artifacts (logs, CSV, charts collected by GitHub Actions)
 artifacts/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
