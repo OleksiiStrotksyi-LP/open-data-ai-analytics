@@ -124,6 +124,8 @@ docker compose up --build
 | `POSTGRES_DB` | `shelters` | назва бази даних |
 | `WEB_PORT` | `8080` | порт веб-інтерфейсу на хості |
 | `DATA_LOAD_FALLBACK` | `1` | якщо портал недоступний, `data_load` бере резервну копію `data/fallback/dataset.csv` |
+| `GRAFANA_PORT` | `3000` | порт Grafana на хості |
+| `GRAFANA_PASSWORD` | `admin` | пароль користувача `admin` у Grafana |
 
 З цих змінних `compose.yaml` складає `DATABASE_URL`, яку отримують усі сервіси з кодом.
 
@@ -156,7 +158,7 @@ docker compose down -v
 
 Каталог `infra/terraform/` описує інфраструктуру, на якій проєкт працює в хмарі: мережу, правила firewall,
 публічну IP-адресу та віртуальну машину. Під час першого запуску машина сама встановлює Docker, завантажує
-цей репозиторій і виконує `docker compose up -d`. Усі команди виконуються в браузері, у Google Cloud Shell.
+цей репозиторій і запускає проєкт разом із моніторингом. Усі команди виконуються в браузері, у Google Cloud Shell.
 
 ### 1. Відкрити Cloud Shell
 
@@ -188,7 +190,8 @@ cd open-data-ai-analytics/infra/terraform
 cp terraform.tfvars.example terraform.tfvars
 ```
 
-У `terraform.tfvars` замість `your-project-id` вказати ID свого проєкту Google Cloud, після чого виконати:
+У `terraform.tfvars` вказати ID свого проєкту Google Cloud і пароль для Grafana: щонайменше 10 символів, латинські
+літери, цифри, дефіс або підкреслення. Цей файл не потрапляє в Git. Після цього виконати:
 
 ```bash
 terraform init
@@ -199,7 +202,8 @@ terraform apply
 ```
 
 `terraform apply` просить підтвердження: треба ввести `yes`. Наприкінці він показує публічну адресу
-(`public_ip`), адресу сайту (`web_url`) і команду для підключення до машини (`ssh_command`).
+(`public_ip`), адреси сайту (`web_url`) і Grafana (`grafana_url`) та команду для підключення до машини
+(`ssh_command`). Пізніше ці значення можна переглянути командою `terraform output`.
 
 ### 3. Перевірити результат
 
@@ -208,10 +212,11 @@ terraform apply
 
 ```bash
 cloud-init status --wait
-sudo docker compose --project-directory /opt/open-data-ai-analytics ps -a
+sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 ```
 
-Очікуваний результат: `status: done`, сервіси `db` і `web` працюють, чотири модулі обробки завершилися з кодом 0.
+Очікуваний результат: `status: done`, шість контейнерів працюють (`db`, `web` і чотири сервіси моніторингу), чотири
+модулі обробки завершилися з кодом 0.
 Далі в Cloud Shell перевірити відповідь сайту (має бути `200`) і відкрити адресу з `web_url` у браузері:
 
 ```bash
@@ -239,15 +244,71 @@ terraform destroy
 | `terraform.tfvars.example` | приклад файлу зі значеннями змінних |
 | `.terraform.lock.hcl` | зафіксована версія провайдера та її контрольні суми |
 
-Обов'язкова лише змінна `project_id`. Найчастіше змінюють такі:
+Обов'язкові змінні — `project_id` і `grafana_password`. Найчастіше змінюють такі:
 
 | Змінна | За замовчуванням | Призначення |
 | --- | --- | --- |
 | `region`, `zone` | `us-central1`, `us-central1-a` | де створюються ресурси |
 | `machine_type` | `e2-medium` | тип машини (2 vCPU, 4 ГБ пам'яті) |
 | `web_port` | `8080` | порт веб-інтерфейсу |
+| `grafana_port` | `3000` | порт Grafana |
 | `max_run_hours` | `3` | через скільки годин машина зупиниться автоматично |
 | `app_ref` | `main` | гілка або тег репозиторію, який розгортається |
+
+## Моніторинг
+
+Стан машини, контейнерів і сайту показує стек Prometheus + Grafana. Його описано окремим файлом
+`monitoring/docker-compose.monitoring.yml`, який запускається разом з основним.
+
+### Запуск
+
+У Google Cloud окремих дій не потрібно: cloud-init запускає обидва compose-файли сам. Локально, з кореня репозиторію:
+
+```powershell
+docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml up -d --build
+docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml down
+```
+
+### Сервіси
+
+| Сервіс | Образ | Що робить | Порт |
+| --- | --- | --- | --- |
+| `prometheus` | `prom/prometheus` | кожні 15 секунд збирає метрики й зберігає їх | `9090`, тільки на самій машині |
+| `grafana` | `grafana/grafana` | показує метрики на дашборді | `3000`, відкритий назовні |
+| `node-exporter` | `prom/node-exporter` | метрики машини: процесор і пам'ять | `9100`, лише в мережі `backend` |
+| `cadvisor` | `ghcr.io/google/cadvisor` | метрики контейнерів і мережа машини | `8080`, лише в мережі `backend` |
+| `web` | власний образ | метрики сайту на сторінці `/metrics`: кількість запитів і час відповіді | `8080`, відкритий назовні |
+
+Джерела метрик перелічено в `monitoring/prometheus/prometheus.yml`.
+
+### Як відкрити Grafana
+
+У Google Cloud — адреса з `grafana_url`, локально — http://localhost:3000. Користувач `admin`, пароль —
+`grafana_password` із `terraform.tfvars` або `GRAFANA_PASSWORD` з `.env` (локально без `.env` — `admin`). Джерело даних
+і дашборд «Моніторинг проєкту» створюються автоматично з файлів у `monitoring/grafana/provisioning/`.
+
+| Панель | Що показує | Джерело |
+| --- | --- | --- |
+| Процесор машини | завантаження процесора, % | Node Exporter |
+| Пам'ять машини | зайнята пам'ять, % | Node Exporter |
+| Контейнерів працює | кількість контейнерів проєкту, що працюють | cAdvisor |
+| Процесор контейнера web | завантаження, % одного ядра | cAdvisor |
+| Пам'ять контейнера web | зайнята пам'ять | cAdvisor |
+| Запити до сайту за секунду | кількість запитів за кодом відповіді | `web` |
+| Час відповіді сайту | час, у який вкладаються 95 % запитів | `web` |
+| Мережа машини | вхідний і вихідний трафік | cAdvisor |
+
+### Як відкрити Prometheus
+
+Prometheus не має пароля, тому його порт назовні не відкрито. Локально він доступний за адресою http://127.0.0.1:9090.
+У Google Cloud до нього підключаються через SSH-тунель із Cloud Shell, з каталогу `infra/terraform`:
+
+```bash
+$(terraform output -raw ssh_command) -- -N -L 9090:127.0.0.1:9090
+```
+
+Поки команда працює, у Cloud Shell відкрити **Web Preview → Change port → 9090**. Стан джерел метрик видно на сторінці
+**Status → Target health**.
 
 ## База даних
 
@@ -273,6 +334,7 @@ terraform destroy
 data/             дані: fallback/dataset.csv — приклад CSV (raw/, processed/ і project.db не зберігаються в Git)
 docker/           Dockerfile і requirements.txt для кожного сервісу
 infra/terraform/  інфраструктура в Google Cloud (Terraform) і cloud-init.yaml
+monitoring/       compose-файл моніторингу, налаштування Prometheus і Grafana
 notebooks/        Jupyter-ноутбуки для експериментів
 src/              код модулів (database.py — схема та робота з базою даних)
 web/              сторінка веб-інтерфейсу (HTML + JavaScript)

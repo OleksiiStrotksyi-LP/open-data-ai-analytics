@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.5.0]
+
+### Added
+- Monitoring stack in `monitoring/docker-compose.monitoring.yml`: Prometheus, Grafana, Node Exporter and cAdvisor.
+- Web service metrics on `/metrics`: number of HTTP requests and response time.
+- Prometheus scrape configuration; Grafana data source and dashboard with eight panels provisioned from files.
+- Terraform variables `grafana_port` and `grafana_password`, the `grafana_url` output.
+- README: monitoring services, ports, dashboard panels, access to Grafana and Prometheus.
+- `REPORT.md`: Lab 5 section.
+
+### Changed
+- cloud-init starts the project together with the monitoring stack; the firewall also allows the Grafana port.
+- The web service runs one gunicorn worker with four threads, so all requests are counted in one process.
+
 ## [0.4.0]
 
 ### Added

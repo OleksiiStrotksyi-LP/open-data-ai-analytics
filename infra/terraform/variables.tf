@@ -82,6 +82,28 @@ variable "web_port" {
   }
 }
 
+variable "grafana_port" {
+  description = "Port of the Grafana interface"
+  type        = number
+  default     = 3000
+
+  validation {
+    condition     = var.grafana_port >= 1 && var.grafana_port <= 65535
+    error_message = "The port must be between 1 and 65535."
+  }
+}
+
+variable "grafana_password" {
+  description = "Password of the Grafana admin user"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]{10,}$", var.grafana_password))
+    error_message = "The password must have at least 10 characters: Latin letters, digits, hyphens or underscores."
+  }
+}
+
 variable "app_repository" {
   description = "Git repository with the Docker project"
   type        = string
