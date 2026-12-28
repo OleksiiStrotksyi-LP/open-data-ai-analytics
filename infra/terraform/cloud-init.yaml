@@ -11,5 +11,8 @@ runcmd:
   - export HOME=/root
   - systemctl enable --now docker
   - git clone --depth 1 --branch ${app_ref} ${app_repository} ${app_dir}
-  - echo "WEB_PORT=${web_port}" > ${app_dir}/.env
-  - docker compose --project-directory ${app_dir} up -d
+  - cd ${app_dir}
+  - echo "WEB_PORT=${web_port}" > .env
+  - echo "GRAFANA_PORT=${grafana_port}" >> .env
+  - echo "GRAFANA_PASSWORD=${grafana_password}" >> .env
+  - docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml up -d

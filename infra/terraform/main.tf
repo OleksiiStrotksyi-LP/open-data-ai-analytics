@@ -19,10 +19,12 @@ locals {
   name = "open-data-analytics"
 
   cloud_init = templatefile("${path.module}/cloud-init.yaml", {
-    app_repository = var.app_repository
-    app_ref        = var.app_ref
-    app_dir        = "/opt/open-data-ai-analytics"
-    web_port       = var.web_port
+    app_repository   = var.app_repository
+    app_ref          = var.app_ref
+    app_dir          = "/opt/open-data-ai-analytics"
+    web_port         = var.web_port
+    grafana_port     = var.grafana_port
+    grafana_password = var.grafana_password
   })
 }
 
@@ -49,7 +51,7 @@ resource "google_compute_firewall" "web" {
 
   allow {
     protocol = "tcp"
-    ports    = [tostring(var.web_port)]
+    ports    = [tostring(var.web_port), tostring(var.grafana_port)]
   }
 }
 
