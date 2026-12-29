@@ -1,0 +1,40 @@
+name: Images
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "src/**"
+      - "web/**"
+      - "docker/**"
+      - "data/fallback/**"
+      - ".github/workflows/images.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push images
+        run: |
+          for service in data_load data_quality_analysis visualization web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}:$service-${GITHUB_SHA::7}"
+            docker build \
+              --file "docker/$service/Dockerfile" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --tag "$image" .
+            docker push "$image"
+            echo "- \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          done
