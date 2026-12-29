@@ -3,8 +3,10 @@ services:
     image: prom/prometheus:v3.13.7
     ports:
       - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/${PROMETHEUS_CONFIG:-prometheus.yml}:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     networks:
       - backend
@@ -53,6 +55,9 @@ services:
     networks:
       - backend
     restart: unless-stopped
+
+networks:
+  backend:
 
 volumes:
   prometheus_data:
