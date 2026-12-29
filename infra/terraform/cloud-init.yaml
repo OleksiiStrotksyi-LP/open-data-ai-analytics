@@ -3,7 +3,6 @@ package_update: true
 
 packages:
   - docker.io
-  - docker-buildx
   - docker-compose-v2
   - git
 
@@ -12,7 +11,14 @@ runcmd:
   - systemctl enable --now docker
   - git clone --depth 1 --branch ${app_ref} ${app_repository} ${app_dir}
   - cd ${app_dir}
-  - echo "WEB_PORT=${web_port}" > .env
-  - echo "GRAFANA_PORT=${grafana_port}" >> .env
+  - echo "GRAFANA_PORT=${grafana_port}" > .env
   - echo "GRAFANA_PASSWORD=${grafana_password}" >> .env
-  - docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml up -d
+  - echo "PROMETHEUS_CONFIG=prometheus.k3s.yml" >> .env
+  - docker compose --project-directory . -f monitoring/docker-compose.monitoring.yml up -d
+  - curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=${k3s_version} sh -s - --disable=traefik,servicelb,metrics-server --write-kubeconfig-mode=644 --kubelet-arg=read-only-port=10255
+  - kubectl create namespace argocd
+  - kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/${argocd_version}/manifests/install.yaml
+  - kubectl patch service argocd-server -n argocd --patch '{"spec":{"type":"NodePort","ports":[{"port":443,"nodePort":${argocd_port}}]}}'
+  - kubectl wait -n argocd --for=condition=Available deployment/argocd-server deployment/argocd-repo-server --timeout=600s
+  - [sed, -i, "s|targetRevision: .*|targetRevision: ${app_ref}|", gitops/argocd/application.yaml]
+  - kubectl apply -f gitops/argocd/application.yaml

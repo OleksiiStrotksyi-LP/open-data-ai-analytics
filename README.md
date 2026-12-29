@@ -124,6 +124,7 @@ docker compose up --build
 | `POSTGRES_DB` | `shelters` | назва бази даних |
 | `WEB_PORT` | `8080` | порт веб-інтерфейсу на хості |
 | `DATA_LOAD_FALLBACK` | `1` | якщо портал недоступний, `data_load` бере резервну копію `data/fallback/dataset.csv` |
+| `PROMETHEUS_CONFIG` | `prometheus.yml` | файл налаштувань Prometheus, для Kubernetes — `prometheus.k3s.yml` |
 | `GRAFANA_PORT` | `3000` | порт Grafana на хості |
 | `GRAFANA_PASSWORD` | `admin` | пароль користувача `admin` у Grafana |
 
@@ -157,8 +158,9 @@ docker compose down -v
 ## Розгортання в Google Cloud
 
 Каталог `infra/terraform/` описує інфраструктуру, на якій проєкт працює в хмарі: мережу, правила firewall,
-публічну IP-адресу та віртуальну машину. Під час першого запуску машина сама встановлює Docker, завантажує
-цей репозиторій і запускає проєкт разом із моніторингом. Усі команди виконуються в браузері, у Google Cloud Shell.
+публічну IP-адресу та віртуальну машину. Під час першого запуску машина сама встановлює Docker, k3s та Argo CD,
+запускає моніторинг і підключає цей репозиторій. Далі сайт розгортає Argo CD (розділ «GitOps»). Усі команди
+виконуються в браузері, у Google Cloud Shell.
 
 ### 1. Відкрити Cloud Shell
 
@@ -202,21 +204,22 @@ terraform apply
 ```
 
 `terraform apply` просить підтвердження: треба ввести `yes`. Наприкінці він показує публічну адресу
-(`public_ip`), адреси сайту (`web_url`) і Grafana (`grafana_url`) та команду для підключення до машини
-(`ssh_command`). Пізніше ці значення можна переглянути командою `terraform output`.
+(`public_ip`), адреси сайту (`web_url`), Grafana (`grafana_url`) і Argo CD (`argocd_url`) та команду для підключення
+до машини (`ssh_command`). Пізніше ці значення можна переглянути командою `terraform output`.
 
 ### 3. Перевірити результат
 
-Після `apply` машина ще кілька хвилин встановлює Docker і збирає образи. Дочекатися завершення можна на самій
+Після `apply` машина ще кілька хвилин встановлює програми й завантажує образи. Дочекатися завершення можна на самій
 машині, підключившись командою з `ssh_command`:
 
 ```bash
 cloud-init status --wait
-sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+kubectl get nodes
+kubectl get pods -n argocd
+kubectl get pods -n open-data
 ```
 
-Очікуваний результат: `status: done`, шість контейнерів працюють (`db`, `web` і чотири сервіси моніторингу), чотири
-модулі обробки завершилися з кодом 0.
+Очікуваний результат: `status: done`, вузол має стан `Ready`, сім Pod-ів Argo CD і Pod сайту — `1/1 Running`.
 Далі в Cloud Shell перевірити відповідь сайту (має бути `200`) і відкрити адресу з `web_url` у браузері:
 
 ```bash
@@ -250,19 +253,57 @@ terraform destroy
 | --- | --- | --- |
 | `region`, `zone` | `us-central1`, `us-central1-a` | де створюються ресурси |
 | `machine_type` | `e2-medium` | тип машини (2 vCPU, 4 ГБ пам'яті) |
-| `web_port` | `8080` | порт веб-інтерфейсу |
+| `web_port` | `30080` | порт сайту, такий самий, як `nodePort` у `gitops/app/service.yaml` |
 | `grafana_port` | `3000` | порт Grafana |
-| `max_run_hours` | `3` | через скільки годин машина зупиниться автоматично |
-| `app_ref` | `main` | гілка або тег репозиторію, який розгортається |
+| `argocd_port` | `30443` | порт Argo CD |
+| `max_run_hours` | `3` | через скільки годин машина зупиниться автоматично, до 336 (14 днів) |
+| `app_ref` | `main` | гілка репозиторію, за якою стежить Argo CD |
+
+## GitOps
+
+У Google Cloud сайт працює в Kubernetes (k3s), а розгортає його Argo CD. Бажаний стан описано в папці `gitops/app`.
+Argo CD раз на кілька хвилин порівнює її з кластером і сам виправляє відмінності.
+
+### Файли
+
+| Файл | Що описує |
+| --- | --- |
+| `gitops/app/namespace.yaml` | простір `open-data`, у якому працює сайт |
+| `gitops/app/deployment.yaml` | образи, кількість копій, порт контейнера, підготовка даних |
+| `gitops/app/service.yaml` | доступ до сайту через порт `30080` машини |
+| `gitops/argocd/application.yaml` | за яким репозиторієм, гілкою і папкою стежить Argo CD |
+| `.github/workflows/images.yml` | збирання образів і завантаження їх у GitHub Container Registry |
+
+Кожна копія сайту перед запуском сама готує дані: модулі `data_load`, `data_quality_analysis` і `visualization`
+працюють як init-контейнери та зберігають результат у файлі SQLite. Тому копії не залежать одна від одної.
+
+### Як змінити сайт
+
+- **Конфігурація.** Змінити файл у `gitops/app`, зробити commit і push у гілку, за якою стежить Argo CD.
+- **Код.** Після push workflow `Images` збирає образи з тегом `<сервіс>-<номер коміту>`, наприклад `web-cf77ffc`. Щоб
+  вони потрапили на сайт, новий тег треба вказати в `gitops/app/deployment.yaml`.
+- **Відкат.** `git revert <коміт>` і push.
+
+Зміни, зроблені командою `kubectl` вручну, Argo CD скасовує.
+
+### Як відкрити Argo CD
+
+Адреса — з `argocd_url`, користувач — `admin`. Argo CD використовує власний сертифікат, тому браузер показує
+попередження. Пароль створюється під час встановлення, його можна подивитися на машині:
+
+```bash
+kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
+```
 
 ## Моніторинг
 
 Стан машини, контейнерів і сайту показує стек Prometheus + Grafana. Його описано окремим файлом
-`monitoring/docker-compose.monitoring.yml`, який запускається разом з основним.
+`monitoring/docker-compose.monitoring.yml`. Локально він запускається разом з основним, а в Google Cloud — окремо,
+бо сайт там працює в Kubernetes.
 
 ### Запуск
 
-У Google Cloud окремих дій не потрібно: cloud-init запускає обидва compose-файли сам. Локально, з кореня репозиторію:
+У Google Cloud окремих дій не потрібно: моніторинг запускає cloud-init. Локально, з кореня репозиторію:
 
 ```powershell
 docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml up -d --build
@@ -277,9 +318,10 @@ docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml down
 | `grafana` | `grafana/grafana` | показує метрики на дашборді | `3000`, відкритий назовні |
 | `node-exporter` | `prom/node-exporter` | метрики машини: процесор і пам'ять | `9100`, лише в мережі `backend` |
 | `cadvisor` | `ghcr.io/google/cadvisor` | метрики контейнерів і мережа машини | `8080`, лише в мережі `backend` |
-| `web` | власний образ | метрики сайту на сторінці `/metrics`: кількість запитів і час відповіді | `8080`, відкритий назовні |
+| `web` | власний образ | метрики сайту на сторінці `/metrics`: кількість запитів і час відповіді | `8080` локально, `30080` у Google Cloud |
 
-Джерела метрик перелічено в `monitoring/prometheus/prometheus.yml`.
+Джерела метрик перелічено в `monitoring/prometheus/prometheus.yml`, а для Google Cloud — у `prometheus.k3s.yml`. Там
+додано ще одне джерело, `kubelet`: воно віддає метрики контейнерів, які працюють у Kubernetes.
 
 ### Як відкрити Grafana
 
@@ -291,9 +333,9 @@ docker compose -f compose.yaml -f monitoring/docker-compose.monitoring.yml down
 | --- | --- | --- |
 | Процесор машини | завантаження процесора, % | Node Exporter |
 | Пам'ять машини | зайнята пам'ять, % | Node Exporter |
-| Контейнерів працює | кількість контейнерів проєкту, що працюють | cAdvisor |
-| Процесор контейнера web | завантаження, % одного ядра | cAdvisor |
-| Пам'ять контейнера web | зайнята пам'ять | cAdvisor |
+| Контейнерів працює | кількість контейнерів проєкту, що працюють | cAdvisor і kubelet |
+| Процесор контейнера web | завантаження, % одного ядра | cAdvisor локально, kubelet у Google Cloud |
+| Пам'ять контейнера web | зайнята пам'ять | cAdvisor локально, kubelet у Google Cloud |
 | Запити до сайту за секунду | кількість запитів за кодом відповіді | `web` |
 | Час відповіді сайту | час, у який вкладаються 95 % запитів | `web` |
 | Мережа машини | вхідний і вихідний трафік | cAdvisor |
@@ -326,13 +368,14 @@ $(terraform output -raw ssh_command) -- -N -L 9090:127.0.0.1:9090
 
 Адреса бази задається змінною середовища `DATABASE_URL`. У Docker це PostgreSQL із сервісу `db`. Якщо змінна
 не задана, використовується локальний файл SQLite `data/project.db` (ENUM там зберігаються як текст): так модулі
-працюють без окремого сервера бази, зокрема в CI.
+працюють без окремого сервера бази, зокрема в CI і Kubernetes.
 
 ## Структура проєкту
 
 ```
 data/             дані: fallback/dataset.csv — приклад CSV (raw/, processed/ і project.db не зберігаються в Git)
 docker/           Dockerfile і requirements.txt для кожного сервісу
+gitops/           опис сайту для Kubernetes і Argo CD
 infra/terraform/  інфраструктура в Google Cloud (Terraform) і cloud-init.yaml
 monitoring/       compose-файл моніторингу, налаштування Prometheus і Grafana
 notebooks/        Jupyter-ноутбуки для експериментів

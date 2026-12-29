@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0]
+
+### Added
+- Kubernetes manifests in `gitops/app/`: namespace, deployment and service of the web interface.
+- Argo CD application in `gitops/argocd/application.yaml` with automatic sync, pruning and self-healing.
+- `Images` workflow: builds Docker images and publishes them to GitHub Container Registry.
+- Prometheus configuration for Kubernetes with container metrics from kubelet.
+- Terraform variable `argocd_port` and the `argocd_url` output.
+- README: GitOps section. `REPORT.md`: Lab 6 section.
+
+### Changed
+- cloud-init installs k3s and Argo CD; the website in Google Cloud is deployed by Argo CD instead of Docker Compose.
+- The website in Google Cloud uses port 30080; `max_run_hours` allows up to 336 hours.
+- Dashboard panels show containers from both Docker and Kubernetes.
+
 ## [0.5.0]
 
 ### Added

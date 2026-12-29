@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: open-data
+  labels:
+    app: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      initContainers:
+        - name: data-load
+          image: ghcr.io/oleksiistrotksyi-lp/open-data-ai-analytics:data_load-cf77ffc
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/project.db
+            - name: DATA_LOAD_FALLBACK
+              value: "1"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+        - name: data-quality-analysis
+          image: ghcr.io/oleksiistrotksyi-lp/open-data-ai-analytics:data_quality_analysis-cf77ffc
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/project.db
+          volumeMounts:
+            - name: data
+              mountPath: /data
+        - name: visualization
+          image: ghcr.io/oleksiistrotksyi-lp/open-data-ai-analytics:visualization-cf77ffc
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/project.db
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: figures
+              mountPath: /app/reports/figures
+      containers:
+        - name: web
+          image: ghcr.io/oleksiistrotksyi-lp/open-data-ai-analytics:web-cf77ffc
+          env:
+            - name: DATABASE_URL
+              value: sqlite:////data/project.db
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: figures
+              mountPath: /app/reports/figures
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: figures
+          emptyDir: {}

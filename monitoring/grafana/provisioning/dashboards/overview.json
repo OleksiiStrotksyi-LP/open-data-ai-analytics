@@ -129,7 +129,7 @@
       "id": 3,
       "type": "stat",
       "title": "Контейнерів працює",
-      "description": "cAdvisor: контейнери, які зараз запущені",
+      "description": "cAdvisor і k3s: контейнери проєкту, які зараз запущені",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -170,7 +170,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(time() - container_last_seen{name=~\"open-data-ai-analytics-.+\"} < 60)",
+          "expr": "(count(time() - container_last_seen{name=~\"open-data-ai-analytics-.+\"} < 60) or vector(0)) + (count(time() - container_last_seen{namespace=\"open-data\",container=\"web\"} < 60) or vector(0))",
           "legendFormat": "контейнери"
         }
       ]
@@ -179,7 +179,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Процесор контейнера web",
-      "description": "cAdvisor: 100 % — одне повністю зайняте ядро",
+      "description": "Усі копії сайту разом, 100 % — одне повністю зайняте ядро",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -221,7 +221,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "100 * sum(rate(container_cpu_usage_seconds_total{name=\"open-data-ai-analytics-web-1\"}[1m]))",
+          "expr": "100 * (sum(rate(container_cpu_usage_seconds_total{name=\"open-data-ai-analytics-web-1\"}[1m])) or sum(rate(container_cpu_usage_seconds_total{namespace=\"open-data\",container=\"web\"}[1m])))",
           "legendFormat": "web"
         }
       ]
@@ -230,7 +230,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Пам’ять контейнера web",
-      "description": "cAdvisor: пам’ять, яку займає веб-інтерфейс",
+      "description": "Пам’ять, яку займають усі копії сайту разом",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -272,7 +272,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(container_memory_working_set_bytes{name=\"open-data-ai-analytics-web-1\"})",
+          "expr": "sum(container_memory_working_set_bytes{name=\"open-data-ai-analytics-web-1\"}) or sum(container_memory_working_set_bytes{namespace=\"open-data\",container=\"web\"})",
           "legendFormat": "web"
         }
       ]
@@ -425,7 +425,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{id=\"/\",interface=~\"e.+\"}[1m]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{job=\"cadvisor\",id=\"/\",interface=~\"e.+\"}[1m]))",
           "legendFormat": "отримує"
         },
         {
@@ -434,7 +434,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{id=\"/\",interface=~\"e.+\"}[1m]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{job=\"cadvisor\",id=\"/\",interface=~\"e.+\"}[1m]))",
           "legendFormat": "надсилає"
         }
       ]

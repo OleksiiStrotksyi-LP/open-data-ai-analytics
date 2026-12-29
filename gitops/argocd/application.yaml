@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: web
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/OleksiiStrotksyi-LP/open-data-ai-analytics.git
+    targetRevision: main
+    path: gitops/app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: open-data
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

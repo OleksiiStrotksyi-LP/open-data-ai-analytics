@@ -6,6 +6,7 @@ venv
 **/__pycache__
 **/*.py[cod]
 artifacts
+gitops
 infra
 monitoring
 notebooks
