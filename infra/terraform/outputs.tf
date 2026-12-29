@@ -13,6 +13,11 @@ output "grafana_url" {
   value       = "http://${google_compute_address.web.address}:${var.grafana_port}"
 }
 
+output "argocd_url" {
+  description = "Address of the Argo CD interface"
+  value       = "https://${google_compute_address.web.address}:${var.argocd_port}"
+}
+
 output "ssh_command" {
   description = "Command that connects to the virtual machine through Identity-Aware Proxy"
   value       = "gcloud compute ssh ${google_compute_instance.app.name} --project=${var.project_id} --zone=${var.zone} --tunnel-through-iap"

@@ -49,8 +49,8 @@ variable "max_run_hours" {
   default     = 3
 
   validation {
-    condition     = var.max_run_hours >= 1 && var.max_run_hours <= 12
-    error_message = "The run time limit must be between 1 and 12 hours."
+    condition     = var.max_run_hours >= 1 && var.max_run_hours <= 336
+    error_message = "The run time limit must be between 1 and 336 hours (14 days)."
   }
 }
 
@@ -72,13 +72,13 @@ variable "ssh_source_ranges" {
 }
 
 variable "web_port" {
-  description = "Port of the web interface"
+  description = "Port of the web interface, the same as nodePort in gitops/app/service.yaml"
   type        = number
-  default     = 8080
+  default     = 30080
 
   validation {
-    condition     = var.web_port >= 1 && var.web_port <= 65535
-    error_message = "The port must be between 1 and 65535."
+    condition     = var.web_port >= 30000 && var.web_port <= 32767
+    error_message = "The port must be between 30000 and 32767."
   }
 }
 
@@ -101,6 +101,17 @@ variable "grafana_password" {
   validation {
     condition     = can(regex("^[A-Za-z0-9_-]{10,}$", var.grafana_password))
     error_message = "The password must have at least 10 characters: Latin letters, digits, hyphens or underscores."
+  }
+}
+
+variable "argocd_port" {
+  description = "Port of the Argo CD interface"
+  type        = number
+  default     = 30443
+
+  validation {
+    condition     = var.argocd_port >= 30000 && var.argocd_port <= 32767
+    error_message = "The port must be between 30000 and 32767."
   }
 }
 
